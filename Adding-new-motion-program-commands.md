@@ -87,6 +87,61 @@ conv_types = [
 
 When implementing a new command, it is best to begin with a `FreeformCommand` only until the design is complete and verified. Contact the authors before adding a new structure type to any robdef files. Uncoordinated modification of `robdef` files can cause compatibility issues. Leave the `rr_types` as an empty list if no specialized structure is available.
 
+## Optional Arguments
+
+Some RAPID commands have optional arguments. These can be handled in the following way:
+
+In the Python dataclass for the command, add the parameter as an attribute and set it to None by default. Write a float32 as a flag if the value is set or not.
+
+```python
+@dataclass
+class WaitDICommand(CommandBase):
+    command_opcode = 1001
+
+    signal: str
+    value: int
+    max_time: float = None
+
+    def write_params(self, f: io.IOBase):
+        f.write(util.str_to_bin(signal))
+        f.write(util.num_to_bin(value))
+        if max_time is not None:
+            f.write(util.num_to_bin(1))
+            f.write(util.num_to_bin(max_time))
+        else:
+            f.write(util.num_to_bin(0))
+            f.write(util.num_to_bin(0))
+```
+
+Now in the RAPID module, check if the flag is true. If not true, use a default value.
+
+```
+FUNC bool try_motion_program_waitdi(num cmd_num)
+    VAR string name;
+    VAR signaldi din;
+    VAR num value;
+    VAR dionum dval;
+    VAR num max_time_flag;
+    VAR num max_time:= 9e9;
+    IF NOT (try_motion_program_read_string(name)
+            AND try_motion_program_read_num(value)
+            AND try_motion_program_read_num(max_time_flag)
+            AND try_motin_program_read_num(max_time) 
+    ) THEN
+        RETURN FALSE;
+    ENDIF
+    GetDataVal name, din;
+    IF max_time_flag > 0 THEN
+        max_time:=max_time;
+    ENDIF
+    WaitDI din, dval\MaxTime:=max_time;
+    RETURN TRUE;
+ENDFUNC
+```
+
+In Robot Raconteur, the optional parameters are stored in the "extended" field. All commands (and most other Robot Raconteur structures) are expected to have an "extended" field to capture optional data or for future proofing.
+
+The function `cmd_get_extended` found in `_motion_program_conv.py` is used to read extended fields. This function works the same way as `cmd_get_arg`, but but searches the `extended` field and returns `None` if the value is not found. This function can be used to populate the optional value in the Python class.
 
 
 
